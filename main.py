@@ -1,38 +1,65 @@
-import os
-from dotenv import load_dotenv
-from google import genai
+"""Ponto de entrada CLI e orquestrador do ResumoSmart."""
+
+import sys
+from typing import Callable
+
+from src.config import load_settings
+from src.exceptions import ResumoSmartError
+from src.llm_client import GeminiClient
+from src.processor import build_prompt, format_output, validate_notes, validate_response
+
+
+def capture_notes(input_fn: Callable[[str], str] = input) -> str:
+    """Captura as anotações brutas informadas pelo usuário no terminal."""
+    print("=== ResumoSmart — Organizador Inteligente de Notas de Estudo ===")
+    try:
+        raw_notes = input_fn("Cole suas anotações de estudo e pressione Enter:\n> ")
+    except EOFError:
+        raw_notes = ""
+    return validate_notes(raw_notes)
+
+
+def run_cli(input_fn: Callable[[str], str] = input) -> int:
+    """Executa o fluxo completo da aplicação CLI com tratamento amigável de erros."""
+    try:
+        # 1. Captura e validação da entrada
+        notes = capture_notes(input_fn=input_fn)
+
+        # 2. Carregamento da configuração
+        settings = load_settings()
+
+        # 3. Preparação do prompt/solicitação
+        prompt = build_prompt(notes)
+
+        # 4. Chamada ao modelo
+        print("\nProcessando anotações com o Gemini...")
+        client = GeminiClient(settings=settings)
+        raw_response = client.generate_summary(prompt)
+
+        # 5. Tratamento/validação da resposta
+        validated_summary = validate_response(raw_response)
+
+        # 6. Apresentação do resultado
+        print(format_output(validated_summary))
+        return 0
+    except ResumoSmartError as exc:
+        print(f"\n[Aviso] {exc}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print("\n[Aviso] Execução cancelada pelo usuário.", file=sys.stderr)
+        return 130
+    except Exception:
+        print(
+            "\n[Erro] Ocorreu uma falha inesperada durante a execução. "
+            "Verifique sua configuração e tente novamente.",
+            file=sys.stderr,
+        )
+        return 1
 
 
 def main() -> None:
-    load_dotenv()
-
-    api_key = os.getenv("GEMINI_API_KEY")
-    model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite")
-
-    if not api_key:
-        print("Erro: variável de ambiente GEMINI_API_KEY não configurada.")
-        return
-
-    print("=== ResumoSmart (Básico) ===")
-    notas = input("Cole suas anotações de estudo: ")
-
-    prompt = (
-        "Você é um assistente acadêmico. Transforme as anotações de estudo abaixo "
-        "em um resumo estruturado em português contendo:\n"
-        "1. Conceitos-chave\n"
-        "2. Explicações simplificadas\n"
-        "3. Perguntas de revisão\n\n"
-        f"Anotações:\n{notas}"
-    )
-
-    client = genai.Client(api_key=api_key)
-    response = client.models.generate_content(
-        model=model_name,
-        contents=prompt,
-    )
-
-    print("\n--- Resumo Estruturado ---")
-    print(response.text)
+    """Ponto de entrada principal da linha de comando."""
+    raise SystemExit(run_cli())
 
 
 if __name__ == "__main__":
