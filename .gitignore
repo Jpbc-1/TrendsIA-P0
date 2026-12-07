@@ -1,13 +1,16 @@
 # Ambientes virtuais e dependências
+.venv/
 venv/
 env/
 __pycache__/
 *.py[cod]
+.pytest_cache/
 node_modules/
 
 # Configurações locais e segredos
 .env
 *.log
+logs/
 .DS_Store
 
 # Dados sensíveis ou temporários
